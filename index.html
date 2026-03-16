@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Issue Board - MockAPI Integrated</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #fcfcfc;
+      }
+      .kanban-column {
+        min-height: 200px;
+      }
+      .issue-card {
+        transition: all 0.2s ease;
+        border: 1.5px solid #e5e7eb;
+      }
+      .issue-card:hover {
+        border-color: #000;
+        transform: translateY(-2px);
+      }
+      .modal-overlay {
+        backdrop-filter: blur(4px);
+        background-color: rgba(0, 0, 0, 0.4);
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f1f1;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #ccc;
+        border-radius: 10px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #000;
+      }
+
+      .loading-spinner {
+        border: 2px solid #f3f3f3;
+        border-top: 2px solid #000;
+        border-radius: 50%;
+        width: 16px;
+        height: 16px;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body class="text-black">
+    <!-- Navigation -->
+    <nav
+      class="border-b border-gray-200 sticky top-0 bg-white z-50 px-6 py-4 flex justify-between items-center shadow-sm"
+    >
+      <div class="flex items-center gap-3">
+        <div class="bg-black text-white p-1.5 rounded-lg">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+        </div>
+        <h1 class="text-lg font-extrabold tracking-tighter">PROJECT•BOARD</h1>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div id="loading-indicator" class="hidden">
+          <div class="loading-spinner"></div>
+        </div>
+        <div
+          class="hidden md:flex bg-gray-100 rounded-lg p-1 border border-gray-200"
+        >
+          <button
+            onclick="switchRole('client')"
+            id="btn-client"
+            class="role-btn px-4 py-1.5 rounded-md text-[11px] uppercase font-bold transition-all bg-white shadow-sm"
+          >
+            Client
+          </button>
+          <button
+            onclick="requestAdminAccess()"
+            id="btn-admin"
+            class="role-btn px-4 py-1.5 rounded-md text-[11px] uppercase font-bold transition-all text-gray-500"
+          >
+            Admin
+          </button>
+        </div>
+        <button
+          onclick="toggleRoleMobile()"
+          class="md:hidden bg-gray-100 p-2 rounded-lg border border-gray-200"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <main class="p-4 md:p-8 max-w-[1400px] mx-auto">
+      <div
+        class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8"
+      >
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight" id="dashboard-title">
+            Client Dashboard
+          </h2>
+          <p
+            class="text-sm text-gray-500 font-medium mt-1 uppercase tracking-widest"
+            id="role-status"
+          >
+            Viewing as External Client
+          </p>
+        </div>
+        <button
+          onclick="openModal()"
+          class="bg-black text-white px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-gray-800 transition-all shadow-lg active:scale-95"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+          >
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          REPORT NEW ISSUE
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Pending -->
+        <div class="flex flex-col gap-4">
+          <div
+            class="flex items-center justify-between border-b-2 border-orange-200 pb-2 mb-2"
+          >
+            <h3
+              class="text-xs font-black uppercase tracking-widest text-orange-600 flex items-center gap-2"
+            >
+              <span class="w-2 h-2 rounded-full bg-orange-500"></span> Pending /
+              In Progress
+            </h3>
+            <span
+              id="count-pending"
+              class="text-[10px] font-bold bg-orange-50 text-orange-600 px-2 py-0.5 rounded-full"
+              >0</span
+            >
+          </div>
+          <div id="list-pending" class="kanban-column space-y-4"></div>
+        </div>
+
+        <!-- Resolved -->
+        <div class="flex flex-col gap-4">
+          <div
+            class="flex items-center justify-between border-b-2 border-blue-200 pb-2 mb-2"
+          >
+            <h3
+              class="text-xs font-black uppercase tracking-widest text-blue-600 flex items-center gap-2"
+            >
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span> Fixed
+              (Verify)
+            </h3>
+            <span
+              id="count-resolved"
+              class="text-[10px] font-bold bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full"
+              >0</span
+            >
+          </div>
+          <div id="list-resolved" class="kanban-column space-y-4"></div>
+        </div>
+
+        <!-- Done -->
+        <div class="flex flex-col gap-4">
+          <div
+            class="flex items-center justify-between border-b-2 border-green-200 pb-2 mb-2"
+          >
+            <h3
+              class="text-xs font-black uppercase tracking-widest text-green-600 flex items-center gap-2"
+            >
+              <span class="w-2 h-2 rounded-full bg-green-500"></span> Completed
+            </h3>
+            <span
+              id="count-done"
+              class="text-[10px] font-bold bg-green-50 text-green-600 px-2 py-0.5 rounded-full"
+              >0</span
+            >
+          </div>
+          <div id="list-done" class="kanban-column space-y-4"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Report Modal -->
+    <div
+      id="issue-modal"
+      class="fixed inset-0 z-[100] modal-overlay hidden flex items-center justify-center p-4"
+    >
+      <div
+        class="bg-white w-full max-w-lg rounded-[2rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200"
+      >
+        <div class="p-8">
+          <div class="flex justify-between items-center mb-6">
+            <h3 class="text-xl font-black italic tracking-tighter">
+              NEW ISSUE REPORT
+            </h3>
+            <button
+              onclick="closeModal()"
+              class="text-gray-400 hover:text-black"
+            >
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="space-y-5">
+            <div>
+              <label
+                class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2 block"
+                >Issue Title</label
+              >
+              <input
+                type="text"
+                id="issue-title"
+                placeholder="What's wrong?"
+                class="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl focus:outline-none focus:border-black focus:ring-1 focus:ring-black transition-all"
+              />
+            </div>
+            <div>
+              <label
+                class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2 block"
+                >Issue Details</label
+              >
+              <textarea
+                id="issue-desc"
+                placeholder="Describe the steps to reproduce..."
+                class="w-full p-4 bg-gray-50 border border-gray-100 rounded-2xl focus:outline-none focus:border-black focus:ring-1 focus:ring-black transition-all min-h-[140px]"
+              ></textarea>
+            </div>
+            <button
+              onclick="saveIssue()"
+              id="submit-btn"
+              class="w-full bg-black text-white font-black py-4 rounded-2xl hover:bg-gray-900 transition-all uppercase tracking-widest shadow-xl"
+            >
+              Send Report
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Password Modal -->
+    <div
+      id="admin-modal"
+      class="fixed inset-0 z-[110] modal-overlay hidden flex items-center justify-center p-4"
+    >
+      <div
+        class="bg-white p-8 rounded-[2rem] shadow-2xl max-w-xs w-full text-center"
+      >
+        <div
+          class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h4 class="font-black mb-1 uppercase tracking-tighter">Admin Access</h4>
+        <p
+          class="text-[10px] text-gray-400 mb-6 uppercase tracking-widest font-bold"
+        >
+          Authentication Required
+        </p>
+        <input
+          type="password"
+          id="admin-pass"
+          onkeypress="handleAdminKey(event)"
+          class="w-full p-4 bg-gray-50 border border-gray-200 rounded-2xl mb-4 text-center font-bold focus:outline-none focus:border-black"
+          placeholder="••••••••"
+        />
+        <div class="flex gap-2">
+          <button
+            onclick="closeAdminModal()"
+            class="flex-1 py-3 text-xs font-bold text-gray-500 hover:text-black transition-colors"
+          >
+            CANCEL
+          </button>
+          <button
+            onclick="verifyAdmin()"
+            class="flex-1 py-3 text-xs font-black bg-black text-white rounded-xl shadow-lg"
+          >
+            UNLOCK
+          </button>
+        </div>
+        <!-- Logout option only visible if authenticated -->
+        <button
+          id="logout-btn"
+          onclick="logoutAdmin()"
+          class="mt-4 text-[9px] font-bold text-red-400 hover:text-red-600 uppercase tracking-widest hidden"
+        >
+          Logout Completely
+        </button>
+      </div>
+    </div>
+
+    <script>
+      const API_URL = "https://69b84dfae69653ffe6a445a7.mockapi.io/issues";
+      const CONFIG_URL = "https://69b84dfae69653ffe6a445a7.mockapi.io/config";
+
+      let currentRole = "client";
+      let adminPassword = "";
+      let issues = [];
+
+      function toggleLoading(show) {
+        const el = document.getElementById("loading-indicator");
+        if (el) el.classList.toggle("hidden", !show);
+      }
+
+      async function fetchAdminConfig() {
+        try {
+          const response = await fetch(CONFIG_URL);
+          if (response.ok) {
+            const data = await response.json();
+            if (data && data.length > 0) {
+              adminPassword = data[0].password;
+
+              // Check if already authenticated
+              if (localStorage.getItem("isAdminAuthenticated") === "true") {
+                setRole("admin");
+                document
+                  .getElementById("logout-btn")
+                  .classList.remove("hidden");
+              }
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching config:", error);
+        }
+      }
+
+      async function fetchIssues() {
+        toggleLoading(true);
+        try {
+          const response = await fetch(API_URL);
+          if (!response.ok) {
+            throw new Error("Network response was not ok");
+          }
+          const data = await response.json();
+          issues = Array.isArray(data)
+            ? data.sort((a, b) => Number(b.id) - Number(a.id))
+            : [];
+          renderBoard();
+        } catch (error) {
+          console.error("Error fetching issues:", error);
+          issues = [];
+          renderBoard();
+        } finally {
+          toggleLoading(false);
+        }
+      }
+
+      function renderBoard() {
+        const groups = {
+          pending: issues.filter((i) => i.status === "pending"),
+          resolved: issues.filter((i) => i.status === "resolved"),
+          done: issues.filter((i) => i.status === "done"),
+        };
+
+        ["pending", "resolved", "done"].forEach((status) => {
+          const countEl = document.getElementById(`count-${status}`);
+          if (countEl) countEl.innerText = groups[status].length;
+
+          const container = document.getElementById(`list-${status}`);
+          if (container) {
+            container.innerHTML =
+              groups[status]
+                .map(
+                  (issue) => `
+                        <div class="issue-card bg-white rounded-2xl p-5 shadow-sm">
+                            <div class="flex justify-between items-start mb-2">
+                                <span class="text-[9px] font-black text-gray-400 uppercase tracking-widest">ID-${String(issue.id).padStart(4, "0")}</span>
+                                ${currentRole === "admin" ? `<button onclick="deleteIssue('${issue.id}')" class="text-gray-300 hover:text-red-500 p-1">✕</button>` : ""}
+                            </div>
+                            <h4 class="font-bold text-sm leading-snug mb-2">${issue.title}</h4>
+                            <p class="text-gray-500 text-xs mb-4 line-clamp-3">${issue.description || "No description"}</p>
+                            <div class="pt-4 border-t border-gray-50 flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-gray-400">${issue.date}</span>
+                                <div class="flex gap-2">${getActionButtons(issue)}</div>
+                            </div>
+                        </div>
+                    `,
+                )
+                .join("") ||
+              `<p class="text-center py-4 text-xs text-gray-300 italic">No issues here</p>`;
+          }
+        });
+      }
+
+      function getActionButtons(issue) {
+        if (currentRole === "admin" && issue.status === "pending") {
+          return `<button onclick="updateStatus('${issue.id}', 'resolved')" class="bg-black text-white text-[9px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest">Mark Resolved</button>`;
+        }
+        if (currentRole === "client" && issue.status === "resolved") {
+          return `
+                    <button onclick="updateStatus('${issue.id}', 'pending')" class="border border-red-500 text-red-500 text-[9px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest">Re-open</button>
+                    <button onclick="updateStatus('${issue.id}', 'done')" class="bg-green-600 text-white text-[9px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest">Verify</button>
+                `;
+        }
+        return "";
+      }
+
+      window.saveIssue = async () => {
+        const titleInput = document.getElementById("issue-title");
+        const descInput = document.getElementById("issue-desc");
+        if (!titleInput.value) return;
+
+        toggleLoading(true);
+        try {
+          const response = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: titleInput.value,
+              description: descInput.value,
+              status: "pending",
+              date: new Date().toLocaleDateString(),
+            }),
+          });
+
+          if (response.ok) {
+            await fetchIssues();
+            closeModal();
+            titleInput.value = "";
+            descInput.value = "";
+          }
+        } catch (error) {
+          console.error("Error saving issue:", error);
+        } finally {
+          toggleLoading(false);
+        }
+      };
+
+      window.updateStatus = async (id, status) => {
+        toggleLoading(true);
+        try {
+          const response = await fetch(`${API_URL}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status }),
+          });
+          if (response.ok) await fetchIssues();
+        } catch (error) {
+          console.error("Error updating status:", error);
+        } finally {
+          toggleLoading(false);
+        }
+      };
+
+      window.deleteIssue = async (id) => {
+        if (!confirm("Delete this report permanently?")) return;
+        toggleLoading(true);
+        try {
+          const response = await fetch(`${API_URL}/${id}`, {
+            method: "DELETE",
+          });
+          if (response.ok) await fetchIssues();
+        } catch (error) {
+          console.error("Error deleting issue:", error);
+        } finally {
+          toggleLoading(false);
+        }
+      };
+
+      window.openModal = () =>
+        document.getElementById("issue-modal").classList.remove("hidden");
+      window.closeModal = () =>
+        document.getElementById("issue-modal").classList.add("hidden");
+      window.closeAdminModal = () =>
+        document.getElementById("admin-modal").classList.add("hidden");
+
+      window.requestAdminAccess = () => {
+        if (currentRole === "admin") return;
+
+        // If already authenticated in cache, skip password
+        if (localStorage.getItem("isAdminAuthenticated") === "true") {
+          setRole("admin");
+        } else {
+          document.getElementById("admin-modal").classList.remove("hidden");
+        }
+      };
+
+      window.handleAdminKey = (e) => {
+        if (e.key === "Enter") verifyAdmin();
+      };
+
+      window.verifyAdmin = () => {
+        const inputPass = document.getElementById("admin-pass").value;
+        if (inputPass === adminPassword) {
+          localStorage.setItem("isAdminAuthenticated", "true");
+          setRole("admin");
+          document.getElementById("logout-btn").classList.remove("hidden");
+          closeAdminModal();
+          document.getElementById("admin-pass").value = "";
+        } else {
+          alert("Invalid Password");
+        }
+      };
+
+      window.logoutAdmin = () => {
+        localStorage.removeItem("isAdminAuthenticated");
+        document.getElementById("logout-btn").classList.add("hidden");
+        setRole("client");
+        closeAdminModal();
+      };
+
+      window.toggleRoleMobile = () => {
+        if (currentRole === "client") requestAdminAccess();
+        else setRole("client");
+      };
+
+      window.switchRole = (role) => {
+        if (role === "client") {
+          // Switching to client DOES NOT clear cache anymore
+          setRole("client");
+        } else {
+          requestAdminAccess();
+        }
+      };
+
+      function setRole(role) {
+        currentRole = role;
+        document
+          .querySelectorAll(".role-btn")
+          .forEach((b) =>
+            b.classList.remove("bg-white", "shadow-sm", "text-black"),
+          );
+        document
+          .querySelectorAll(".role-btn")
+          .forEach((b) => b.classList.add("text-gray-500"));
+
+        const activeBtn = document.getElementById(`btn-${role}`);
+        if (activeBtn) {
+          activeBtn.classList.add("bg-white", "shadow-sm", "text-black");
+          activeBtn.classList.remove("text-gray-500");
+        }
+
+        document.getElementById("dashboard-title").innerText =
+          role === "admin" ? "Admin Board" : "Client Dashboard";
+        document.getElementById("role-status").innerText =
+          role === "admin"
+            ? "Full Control Access"
+            : "Viewing as External Client";
+        renderBoard();
+      }
+
+      window.onload = async () => {
+        await fetchAdminConfig();
+        await fetchIssues();
+      };
+    </script>
+  </body>
+</html>
